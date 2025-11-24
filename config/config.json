@@ -1,0 +1,21 @@
+{
+  //不可以在Json写注释，但是SPT在序列化Json时忽略了注释，so报错是正常的
+  //true为启用该功能，false为关闭该功能
+  //数值类型的配置项为倍数，1为默认值，不要为负数，一般是整数
+  "Items_Enable": true, //物品修改开关
+  "Items_Backpack_Enable": true, //背包容量修改开关
+  "Items_Magazine_Multiplier": 1, //弹匣容量倍数
+  "Items_Stimulator_Enable": true, //是否启用超级针剂
+  "Items_Ring_Enable": true, //是否启用空间戒指
+  "Locations_Enable": true, //地图参数修改开关
+  "Locations_EscapeTimeLimit_Multiplier": 2, //地图战局时长倍数
+  "Locations_LooseLoot_Multiplier": 1, //地图动态战利品（地面随机刷新的物品）倍率
+  "Locations_StaticLoot_Multiplier": 1, //地图静态战利品（固定容器内的物品）倍率
+  "Config_Enable": true, //服务器参数修改开关
+  "Config_SeasonalEvent_Enable": true, //季节性事件修改开关
+  "Hideout_Enable": true, //藏身处修改开关
+  "Health_Enable": true, //PMC血量修改开关
+  "Health_Body_Multiplier": 10, //PMC身体血量倍数
+  "Health_Limbs_Multiplier": 5, //PMC四肢血量倍数
+  "Repair_Enable": true //修复武器/护甲最大耐久值开关
+}
