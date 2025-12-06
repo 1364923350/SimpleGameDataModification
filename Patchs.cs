@@ -15,12 +15,14 @@ using SPTarkov.Server.Core.Models.Eft.ItemEvent;
 using SPTarkov.Server.Core.Models.Eft.Profile;
 using SPTarkov.Server.Core.Models.Eft.Quests;
 using SPTarkov.Server.Core.Models.Eft.Repair;
+using SPTarkov.Server.Core.Models.Enums;
 using SPTarkov.Server.Core.Models.Logging;
 using SPTarkov.Server.Core.Models.Spt.Config;
 using SPTarkov.Server.Core.Models.Spt.Repeatable;
 using SPTarkov.Server.Core.Models.Utils;
 using SPTarkov.Server.Core.Servers;
 using SPTarkov.Server.Core.Services;
+using SPTarkov.Server.Core.Utils;
 using SPTarkov.Server.Core.Utils.Cloners;
 using System;
 using System.Collections.Generic;
@@ -32,94 +34,56 @@ using System.Threading.Tasks;
 namespace SimpleGameDataModification
 {
     [Injectable(TypePriority = OnLoadOrder.PreSptModLoader)]
-    public class Patchs(DatabaseService databaseService, ProfileHelper profileHelper, ModHelper modHelper, ISptLogger<Patchs> logger) : IOnLoad
+    public class Patchs(RepeatableQuestController repeatableQuestController, TimeUtil timeUtil, DatabaseService databaseService, ProfileHelper profileHelper, ModHelper modHelper, ISptLogger<Patchs> logger) : IOnLoad
     {
         public Task OnLoad()
         {
-            new CompleteQuestPatch().Enable();
+            var pathToMod = modHelper.GetAbsolutePathToModFolder(Assembly.GetExecutingAssembly());  //获取程序集所在路径
+            var modConfig = modHelper.GetJsonDataFromFile<ModConfig>(System.IO.Path.Join(pathToMod, "config"), "config.json"); //获取config.json中的配置
+            new BackupLocalTimePatch().Enable();
+            new SilenceScavQuestRemoveLogPatch().Enable();
             new RemoveIntelligenceCenterPatch().Enable();
-            new PmcProfilePatch(databaseService, profileHelper, modHelper, logger).Enable();
-            new TraderRepairPatch(databaseService, profileHelper, modHelper, logger).Enable();
-            new RepairWithKitPatch(databaseService, profileHelper, modHelper, logger).Enable();
+            new RefreshRepeatableOnCompleteQuestPatch(repeatableQuestController, logger, modConfig, timeUtil).Enable();
+            new PmcProfilePatch(databaseService, profileHelper, logger, modConfig).Enable();
+            new TraderRepairPatch(databaseService, profileHelper, logger, modConfig).Enable();
+            new RepairWithKitPatch(databaseService, profileHelper, logger, modConfig).Enable();
             return Task.CompletedTask;
         }
     }
 
-
-    #region 完成重复任务后即时生成新任务
-    /// <summary>
-    /// 完成重复任务后即时生成新任务
-    /// </summary>
-    public class CompleteQuestPatch : AbstractPatch
+    #region 备份文件名使用本地时间（北京时间）而不是 UTC
+    public class BackupLocalTimePatch : AbstractPatch
     {
-        private static RepeatableQuest? _completedQuest;
-        private static string? _questType;
-
         protected override MethodBase GetTargetMethod()
         {
-            return typeof(QuestController).GetMethod(nameof(QuestController.CompleteQuest));
+            return typeof(BackupService).GetMethod("GenerateBackupDate", BindingFlags.Instance | BindingFlags.NonPublic);
         }
 
         [PatchPrefix]
-        public static void PatchPrefix(PmcData pmcData, CompleteQuestRequestData request, MongoId sessionId)
+        public static bool Prefix(ref string __result)
         {
-            foreach (var quest in pmcData.RepeatableQuests)
-            {
-                var currentCompletedQuest = quest.ActiveQuests.FirstOrDefault(q => q.Id == request.QuestId);
-                if (currentCompletedQuest is not null)
-                {
-                    _completedQuest = quest.ActiveQuests.FirstOrDefault(q => q.Id == request.QuestId);
-                    _questType = quest.Name;
-                    return;
-                }
-            }
+            __result = DateTime.Now.ToString("yyyy-MM-dd_HH-mm-ss");
+            return false; //阻止原方法运行
+        }
+    }
+    #endregion
+
+    #region 去除"无法从存档中移除scav任务"的日志
+    /// <summary>
+    /// 去除"无法从存档：{}中移除scav任务：{}"的日志
+    /// </summary>
+    public class SilenceScavQuestRemoveLogPatch : AbstractPatch
+    {
+        protected override MethodBase GetTargetMethod()
+        {
+            return typeof(QuestHelper).GetMethod("RemoveQuestFromScavProfile", BindingFlags.Instance | BindingFlags.NonPublic | BindingFlags.Public);
         }
 
-        [PatchPostfix]
-        public static ItemEventRouterResponse Postfix(ItemEventRouterResponse __result, PmcData pmcData, CompleteQuestRequestData request, MongoId sessionId)
+        [PatchPrefix]
+        public static bool Prefix()
         {
-            if (_completedQuest is null) return __result;
-
-            var replaced = false;
-            var newlyGeneratedQuests = new List<PmcDataRepeatableQuest>();
-            var cloner = ServiceLocator.ServiceProvider.GetService<ICloner>();
-            var logger = ServiceLocator.ServiceProvider.GetService<ISptLogger<QuestController>>();
-
-            foreach (var quest in pmcData.RepeatableQuests)
-            {
-                if (_questType != quest.Name) continue;
-
-                var typeToGenerate = quest.Name;
-                var repeatableConfig = ServiceLocator.ServiceProvider.GetService<ConfigServer>().GetConfig<QuestConfig>().RepeatableQuests.FirstOrDefault(q => q.Name == typeToGenerate);
-                Traverse traverseInstance = Traverse.Create(ServiceLocator.ServiceProvider.GetService<RepeatableQuestController>());
-                var questPool = traverseInstance.Method("GenerateQuestPool", repeatableConfig, pmcData.Info.Level).GetValue<QuestTypePool>();
-                var replacementRepeatable = traverseInstance.Method("AttemptToGenerateRepeatableQuest", sessionId, pmcData, questPool, repeatableConfig).GetValue<RepeatableQuest?>();
-
-                if (replacementRepeatable is not null)
-                {
-                    replacementRepeatable.Side = repeatableConfig.Side.ToString();
-                    quest.ActiveQuests.Add(replacementRepeatable);
-
-                    var newRequirements = new ChangeRequirement();
-                    newRequirements.ChangeCost = replacementRepeatable.ChangeCost;
-                    newRequirements.ChangeStandingCost = replacementRepeatable.ChangeStandingCost;
-
-                    quest.ChangeRequirement[replacementRepeatable.Id] = newRequirements;
-
-                    replaced = true;
-                }
-
-                newlyGeneratedQuests.Add(cloner.Clone(quest));
-
-                if (replaced)
-                {
-                    __result.ProfileChanges[sessionId].RepeatableQuests = newlyGeneratedQuests;
-                    _completedQuest = null;
-                    return __result;
-                }
-            }
-
-            return __result;
+            //不做任何处理，直接跳过原方法
+            return false;
         }
     }
     #endregion
@@ -133,16 +97,67 @@ namespace SimpleGameDataModification
 
         protected override MethodBase GetTargetMethod()
         {
-            return typeof(RepeatableQuestController).GetMethod("PlayerHasDailyScavQuestsUnlocked",
-                BindingFlags.NonPublic | BindingFlags.Instance);
+            return typeof(RepeatableQuestController).GetMethod("PlayerHasDailyScavQuestsUnlocked", BindingFlags.NonPublic | BindingFlags.Instance);
         }
 
         [PatchPrefix]
         public static bool Prefix(ref bool __result)
         {
             __result = true;
-
             return false;
+        }
+    }
+    #endregion
+
+    #region 完成所有每日/每周/Scav可重复任务后生成新的每日/每周/Scav可重复任务
+    /// <summary>
+    /// 完成所有每日/每周/Scav可重复任务后生成新的每日/每周/Scav可重复任务
+    /// </summary>
+    public class RefreshRepeatableOnCompleteQuestPatch : AbstractPatch
+    {
+        private static RepeatableQuestController _repeatableController;
+        private static ISptLogger<Patchs> _logger;
+        private static ModConfig _modConfig;
+        private static TimeUtil _timeUtil;
+
+        public RefreshRepeatableOnCompleteQuestPatch(
+            RepeatableQuestController repeatableQuestController,
+            ISptLogger<Patchs> logger,
+            ModConfig modConfig,
+            TimeUtil timeUtil) : base()
+        {
+            _repeatableController = repeatableQuestController;
+            _modConfig = modConfig;
+            _logger = logger;
+            _timeUtil = timeUtil;
+        }
+
+        protected override MethodBase GetTargetMethod()
+        {
+            return typeof(QuestController).GetMethod(nameof(QuestController.CompleteQuest));
+        }
+
+
+        [PatchPostfix]
+        public static void Postfix(PmcData pmcData, CompleteQuestRequestData request, MongoId sessionId, ref ItemEventRouterResponse __result)
+        {
+            if (!_modConfig.RefreshRepeatableWhenAllSuccess_Enable) return;
+            var now = _timeUtil.GetTimeStamp();
+            if (!__result.ProfileChanges.TryGetValue(sessionId, out var profileChange)) return;
+
+            //找到本次完成的任务属于的哪一组（Daily/Weekly/Daily_Savage）可重复任务
+            var container = pmcData.RepeatableQuests?.FirstOrDefault(c => c.ActiveQuests?.Any(q => q.Id == request.QuestId) == true);
+            if (container == null || container.EndTime <= now) return;// 没找到（可能不是可重复任务） 或 本组任务已到期 → 什么都不做
+
+            //这组ActiveQuests任务对应的Quests里的任务状态是否都为完成，在Quests找不到对应任务证明未接取
+            bool allDone = container.ActiveQuests!.All(activeQuest => pmcData.Quests.Any(quest => quest.QId == activeQuest.Id && quest.Status == QuestStatusEnum.Success));
+            if (!allDone) return; //有未接任务或未完成任务，不刷新
+
+            container.EndTime = now;              //更新结束时间为当前时间
+            var newQuestList = _repeatableController.GetClientRepeatableQuests(sessionId);  //获取新任务
+            profileChange.RepeatableQuests = newQuestList;
+            _logger.LogWithColor($"{container.Name}任务已刷新", LogTextColor.Red);
+            //return;
         }
     }
     #endregion
@@ -155,18 +170,16 @@ namespace SimpleGameDataModification
     {
         private static DatabaseService _databaseService;
         private static ProfileHelper _profileHelper;
-        private static ModHelper _modHelper;
         private static ISptLogger<Patchs> _logger;
-        private static ModConfig modConfig = new();
+        private static ModHelper _modHelper;
+        private static ModConfig _modConfig;
 
-        public PmcProfilePatch(DatabaseService databaseService, ProfileHelper profileHelper, ModHelper modHelper, ISptLogger<Patchs> logger) : base()
+        public PmcProfilePatch(DatabaseService databaseService, ProfileHelper profileHelper, ISptLogger<Patchs> logger, ModConfig modConfig) : base()
         {
             _databaseService = databaseService;
             _profileHelper = profileHelper;
-            _modHelper = modHelper;
             _logger = logger;
-            var pathToMod = modHelper.GetAbsolutePathToModFolder(Assembly.GetExecutingAssembly());  //获取程序集所在路径
-            modConfig = _modHelper.GetJsonDataFromFile<ModConfig>(System.IO.Path.Join(pathToMod, "config"), "config.json"); //获取config.json中的配置
+            _modConfig = modConfig;
         }
 
         protected override MethodBase? GetTargetMethod()
@@ -186,7 +199,7 @@ namespace SimpleGameDataModification
         {
             try
             {
-                if (!modConfig.Health_Enable) return;
+                if (!_modConfig.Health_Enable) return;
                 var ProfilesConfig = _databaseService.GetTables().Templates.Profiles;   //PMC不同版本的预设参数
                 var PmcProfile = _profileHelper.GetFullProfile(sessionId);              //根据ID获取PMC存档
                 var pmcData = PmcProfile.CharacterData!.PmcData;
@@ -198,7 +211,7 @@ namespace SimpleGameDataModification
                 {
                     part.Value!.Health!.Maximum = templateSide.Character!.Health!.BodyParts![part.Key].Health!.Maximum;    //修改PMC存档血量为预设血量
                 }
-                _logger.LogWithColor($"PMC{PmcProfile.ProfileInfo.Username}-{sessionId} 血量修改成功，当前身体血量倍数为{modConfig.Health_Body_Multiplier} / 四肢血量倍数为{modConfig.Health_Limbs_Multiplier}", LogTextColor.Red);
+                _logger.LogWithColor($"PMC{PmcProfile.ProfileInfo.Username}-{sessionId} 血量修改成功，当前身体血量倍数为{_modConfig.Health_Body_Multiplier} / 四肢血量倍数为{_modConfig.Health_Limbs_Multiplier}", LogTextColor.Red);
                 return;
             }
             catch (Exception ex)
@@ -220,18 +233,15 @@ namespace SimpleGameDataModification
 
         private static DatabaseService _databaseService;
         private static ProfileHelper _profileHelper;
-        private static ModHelper _modHelper;
         private static ISptLogger<Patchs> _logger;
-        private static ModConfig modConfig = new();
+        private static ModConfig _modConfig;
 
-        public TraderRepairPatch(DatabaseService databaseService, ProfileHelper profileHelper, ModHelper modHelper, ISptLogger<Patchs> logger) : base()
+        public TraderRepairPatch(DatabaseService databaseService, ProfileHelper profileHelper, ISptLogger<Patchs> logger, ModConfig modConfig) : base()
         {
             _databaseService = databaseService;
             _profileHelper = profileHelper;
-            _modHelper = modHelper;
             _logger = logger;
-            var pathToMod = modHelper.GetAbsolutePathToModFolder(Assembly.GetExecutingAssembly());  //获取程序集所在路径
-            modConfig = _modHelper.GetJsonDataFromFile<ModConfig>(System.IO.Path.Join(pathToMod, "config"), "config.json"); //获取config.json中的配置
+            _modConfig = modConfig;
         }
 
         protected override MethodBase? GetTargetMethod()
@@ -249,7 +259,7 @@ namespace SimpleGameDataModification
         [PatchPostfix]
         public static void Postfix(MongoId sessionID, TraderRepairActionDataRequest request, PmcData pmcData, ref object __result)
         {
-            if (!modConfig.Repair_Enable) return;
+            if (!_modConfig.Repair_Enable) return;
             // __result 是 TraderRepair 返回的 ItemEventRouterResponse
             if (__result is not ItemEventRouterResponse output) return;
             if (!output.ProfileChanges.TryGetValue(sessionID, out ProfileChange? profileChange)) return;
@@ -281,18 +291,15 @@ namespace SimpleGameDataModification
     {
         private static DatabaseService _databaseService;
         private static ProfileHelper _profileHelper;
-        private static ModHelper _modHelper;
         private static ISptLogger<Patchs> _logger;
-        private static ModConfig modConfig = new();
+        private static ModConfig _modConfig;
 
-        public RepairWithKitPatch(DatabaseService databaseService, ProfileHelper profileHelper, ModHelper modHelper, ISptLogger<Patchs> logger) : base()
+        public RepairWithKitPatch(DatabaseService databaseService, ProfileHelper profileHelper, ISptLogger<Patchs> logger, ModConfig modConfig) : base()
         {
             _databaseService = databaseService;
             _profileHelper = profileHelper;
-            _modHelper = modHelper;
             _logger = logger;
-            var pathToMod = modHelper.GetAbsolutePathToModFolder(Assembly.GetExecutingAssembly());  //获取程序集所在路径
-            modConfig = _modHelper.GetJsonDataFromFile<ModConfig>(System.IO.Path.Join(pathToMod, "config"), "config.json"); //获取config.json中的配置
+            _modConfig = modConfig;
         }
         protected override MethodBase? GetTargetMethod()
         {
@@ -308,7 +315,7 @@ namespace SimpleGameDataModification
         [PatchPostfix]
         public static void Postfix(MongoId sessionId, RepairActionDataRequest body, PmcData pmcData, ref object __result)
         {
-            if (!modConfig.Repair_Enable) return;                       //是否启用
+            if (!_modConfig.Repair_Enable) return;                       //是否启用
             if (__result is not ItemEventRouterResponse output) return; //拿到原函数的返回值
             if (!output.ProfileChanges.ContainsKey(sessionId)) return;  //判断是否包含该玩家的存档的更改
 

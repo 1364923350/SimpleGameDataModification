@@ -334,7 +334,7 @@ namespace SimpleGameDataModification
                     {
                         itemGrids![0].Properties!.CellsH = 14;
                         itemGrids![0].Properties!.CellsV = 14;
-                        itemGrids![0].Properties!.Filters!.FirstOrDefault()!.Filter!.Add(new("5aafbcd986f7745e590fff23"));  //可存放物品添加医疗箱
+                        itemGrids![0].Properties!.Filters!.FirstOrDefault()!.Filter!.UnionWith([new("5aafbcd986f7745e590fff23"), new("619cbf7d23893217ec30b689")]);  //可存放物品添加医疗箱/注射器收纳盒
                     }
                     #endregion
 
@@ -676,7 +676,13 @@ namespace SimpleGameDataModification
                 #endregion 
                 #endregion
 
-                #region 武器配件
+                #region 武器
+
+                //SP-81信号枪添加弹药
+                if (itemId == "620109578d82e67e7911abf2")
+                {
+                    itemProperties.Chambers.ToList()[0].Properties.Filters.ToList()[0].Filter.UnionWith([new("66d97834d2985e11480d5c1e"), new("675ea4891b2579e8fe0250aa"), new("66d9f3047b82b9a9aa055d81")]);
+                }
 
                 #region 弹匣容量
                 if (modConfig.Items_Magazine_Multiplier > 0
@@ -1035,7 +1041,7 @@ namespace SimpleGameDataModification
             Globals.Configuration.Stamina.AimConsumptionByPose = new XYZ { X = 0.15, Y = 0.5, Z = 0.8 };    //不同姿势瞄准消耗 默认{ "x": 0.15, "y": 0.75, "z": 1 }卧姿/蹲姿/站姿
             //Globals.Configuration.Stamina.BaseOverweightLimits = new XYZ { X = 26, Y = 77, Z = 0 };         //基础超重限制
 
-            Globals.Configuration.SkillsSettings.SkillProgressRate = 1;            //全局技能成长速度 默认0.4
+            Globals.Configuration.SkillsSettings.SkillProgressRate = 2;            //全局技能成长速度 默认0.4
             Globals.Configuration.SkillsSettings.WeaponSkillProgressRate = 2;      //武器技能成长速度 默认1
             Globals.Configuration.SkillsSettings.CovertMovement.MovementAction = 2.5;  //隐蔽行动 静步时获得的技能点 默认0.025
             /* Capacity: 耐力
@@ -1081,6 +1087,7 @@ namespace SimpleGameDataModification
             ragfairConfig.Sell.Fees = true;                                     //出售是否要费用
             ragfairConfig.Sell.Time = new() { Min = 0, Max = 1 };               //售出时间范围(分钟)最低
             ragfairConfig.Sell.Chance.Base = 100;                               //售出概率
+            ragfairConfig.Sell.Chance.MinSellChancePercent = 100;               //售出概率
             ragfairConfig.RunIntervalValues.OutOfRaid = 3;                      //跳蚤市场刷新间隔(秒)战局外 更快卖出
             //ragfairConfig.Dynamic.ShowDefaultPresetsOnly = true;                //是否仅显示默认预设 设置为false报错
             ragfairConfig.Dynamic.OfferItemCount = new() { { "default", new() { Min = 10, Max = 50 } } };   //跳蚤市场单个物品的卖家数量
@@ -1105,6 +1112,19 @@ namespace SimpleGameDataModification
                 //repeatableQuest.RewardBlacklist = [new("59f32c3b86f77472a31742f0"), new("59f32bb586f774757e1e8442")];    //任务奖励黑名单
             }
 
+            /*
+             * 任务状态：QuestStatusEnum
+             * Locked = 0,              // 时间锁/等级锁，锁定还不能接
+             * AvailableForStart = 1,   // 可接受，待开始
+             * Started = 2,             // 已接受，已开始
+             * AvailableForFinish = 3,  // 可完成
+             * Success = 4,             // 已完成
+             * Fail = 5,                // 任务失败
+             * FailRestartable = 6,     // 失败但可以重试
+             * MarkedAsFailed = 7,      // 被标记为失败（比如互斥任务）
+             * Expired = 8,             // 时间到期自动失败（可重复任务最常见）
+             * AvailableAfter = 9,      // 前置任务未完成，暂时不可用
+             */
             var Quests = databaseService.GetTables().Templates.Quests;      //游戏任务
             foreach (var quest in Quests)
             {
@@ -1123,11 +1143,12 @@ namespace SimpleGameDataModification
                 {
                     foreach (var finishCondition in quest.Value.Conditions.AvailableForFinish!)
                     {
-                        if (finishCondition.ConditionType == "HandoverItem")            //上交战局中找到的物品
+                        if (finishCondition.ConditionType == "HandoverItem" || finishCondition.ConditionType == "SellItemToTrader")            //上交战局中找到的物品
                         {
                             finishCondition.Value = finishCondition.Value switch        //需求数量
                             {
-                                > 50 => Math.Round((finishCondition.Value ?? 0) * 0.2),   //大于50则减为1/5，下同
+                                > 100 => Math.Round((finishCondition.Value ?? 0) * 0.1),    //大于100则减为1/10，下同
+                                > 50 => Math.Round((finishCondition.Value ?? 0) * 0.2),
                                 > 30 => Math.Round((finishCondition.Value ?? 0) * 0.3),
                                 > 10 => Math.Round((finishCondition.Value ?? 0) * 0.5),
                                 _ => finishCondition.Value
@@ -1151,7 +1172,7 @@ namespace SimpleGameDataModification
                         {
                             finishCondition.PlantTime = finishCondition.PlantTime switch        //计时需求
                             {
-                                > 20 => Math.Round((finishCondition.PlantTime ?? 0) * 0.2),   //大于20则减为1/5，下同
+                                > 20 => Math.Round((finishCondition.PlantTime ?? 0) * 0.2),     //大于20则减为1/5，下同
                                 > 10 => Math.Round((finishCondition.PlantTime ?? 0) * 0.3),
                                 > 4 => Math.Round((finishCondition.PlantTime ?? 0) * 0.4),
                                 _ => finishCondition.PlantTime
@@ -1162,6 +1183,16 @@ namespace SimpleGameDataModification
 
 
             }
+            #endregion
+
+            #region 部分任务汉化
+            databaseService.GetTables().Locales.Global.TryGetValue("ch", out var chinese);
+            chinese!.AddTransformer(lazyloadedLocaleData =>
+            {
+                lazyloadedLocaleData!["QuestCondition/Elimination/Kill/BotRole/bossKolontay"] = "Kolontay";
+                lazyloadedLocaleData!["QuestCondition/Elimination"] = "{resetOnSessionEnd}{kill}{playerPreset}{zone}{enemyPreset}";
+                return lazyloadedLocaleData;
+            });
             #endregion
 
             #region 季节性活动
@@ -1218,6 +1249,7 @@ namespace SimpleGameDataModification
             var traderConfig = configServer.GetConfig<TraderConfig>();
             traderConfig.PurchasesAreFoundInRaid = true;    //商人处购买物品带✓
             traderConfig.UpdateTimeDefault = 600;           //商人商品刷新时间 默认3600秒
+            traderConfig.UpdateTime.Add(new UpdateTime() { Name = "Lightkeeper", TraderId = "638f541a29ffd1183d187f57", Seconds = new MinMax<int>() { Min = 300, Max = 600 } });    //原UpdateTime没有灯塔商人，添加一个避免log
             traderConfig.UpdateTime.ForEach(x => { x.Seconds = new MinMaxBot() { Min = (int)(x.Seconds.Min * 0.05), Max = (int)(x.Seconds.Max * 0.05) }; });  //每个商人商品刷新最大最小时间 
             #endregion
 
@@ -1228,7 +1260,7 @@ namespace SimpleGameDataModification
             traderConfig.Fence.WeaponDurabilityPercentMinMax = new ItemDurabilityCurrentMax() { Current = new() { Min = 50, Max = 100 }, Max = new() { Min = 100, Max = 100 } };//黑商武器耐久度预设 当前/最大耐久度
             traderConfig.Fence.ArmorMaxDurabilityPercentMinMax = new ItemDurabilityCurrentMax() { Current = new() { Min = 50, Max = 100 }, Max = new() { Min = 100, Max = 100 } };//黑商护甲耐久度预设 当前/最大耐久度
             traderConfig.Fence.CoopExtractGift.WeaponPresetCount = new MinMax<int>() { Min = 0, Max = 1 };  //合作撤离后黑商给的礼物 其中包含的武器数量
-            traderConfig.Fence.CoopExtractGift.ArmorPresetCount = new MinMax<int>() { Min = 0, Max = 1 };   //护甲数量
+            //traderConfig.Fence.CoopExtractGift.ArmorPresetCount = new MinMax<int>() { Min = 0, Max = 0 };   //护甲数量 默认0/0，改了会报错
             traderConfig.Fence.CoopExtractGift.ItemCount = new MinMax<int>() { Min = 0, Max = 1 };          //其他物品数量
 
             traderConfig.Fence.Blacklist = [    //禁售商品名单
@@ -1291,6 +1323,10 @@ namespace SimpleGameDataModification
             repairConfig.RepairKit.Weapon.Rare["WeaponSpread"].ValuesMinMax = new() { Min = 0.6, Max = 0.7 };   //武器稀有增益的效果最大最小值 1-ValuesMinMax得到实际增益效果值
             repairConfig.RepairKit.Weapon.Rare["WeaponSpread"].ActiveDurabilityPercentMinMax = new() { Min = 20, Max = 30 };    //武器稀有增益的耐久最大最小值 100-ValuesMinMax得到实际增益效果值
 
+            //Globals.Configuration.RepairSettings.MinimumLevelToApplyBuff = 1;    //维修套件出Buff的最低修理技能等级 默认10
+            Globals.Configuration.SkillsSettings.LightVests.BuffSettings.CommonBuffMinChanceValue = 1;      //轻型护甲技能 普通增益Buff 基础概率值 默认0.15 x100=15%基础概率
+            Globals.Configuration.SkillsSettings.HeavyVests.BuffSettings.CommonBuffMinChanceValue = 1;      //轻型护甲技能 普通增益Buff 基础概率值 默认0.15
+            Globals.Configuration.SkillsSettings.WeaponTreatment.BuffSettings.CommonBuffMinChanceValue = 1; //武器维护技能 普通增益Buff 基础概率值 默认0.074
             Globals.Configuration.ArmorMaterials.Values.ToList().ForEach(armorType =>
             { //不同护甲材质维修时掉最大耐久的范围
                 //armorType.Destructibility = 0;          //?材质损毁系数  有效护甲值为 = 护甲值÷材质损毁系数 如蜂窝煤甲(超高分子量聚乙烯)50耐久÷0.45=111耐久
@@ -1307,6 +1343,14 @@ namespace SimpleGameDataModification
             pmcConfig.WeaponHasEnhancementChancePercent = 50;       //PMC武器带增益的概率 默认5
             pmcConfig.LooseWeaponInBackpackChancePercent = 50;      //PMC背包内有完整武器的概率 默认15
             pmcConfig.IsUsec = 50;                                  //转换为USEC的概率 默认50
+            pmcConfig.CustomPmcWaves.ToList().ForEach(x =>          //PMC波次刷新几率增加，时间减少
+            {
+                pmcConfig.CustomPmcWaves[x.Key].ForEach(y =>
+                {
+                    y.BossChance += 5;
+                    y.Time *= 0.8;
+                });
+            });
 
             var botConfig = configServer.GetConfig<BotConfig>();
             botConfig.ShowTypeInNickname = true;                    //在昵称中显示Bot类型

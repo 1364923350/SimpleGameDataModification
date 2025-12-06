@@ -61,6 +61,11 @@ namespace SimpleGameDataModification
         public bool Config_SeasonalEvent_Enable { get; set; } = true;
 
         /// <summary>
+        /// 可重复任务全部完成时刷新任务开关
+        /// </summary>
+        public bool RefreshRepeatableWhenAllSuccess_Enable { get; set; } = true;
+
+        /// <summary>
         /// 藏身处修改开关
         /// </summary>
         public bool Hideout_Enable { get; set; } = true;

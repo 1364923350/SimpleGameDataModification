@@ -13,7 +13,7 @@ namespace SimpleGameDataModification
         public override string Name { get; init; } = "Simple Game Data Modification";
         public override string Author { get; init; } = "等雨停";
         public override List<string>? Contributors { get; init; }
-        public override SemanticVersioning.Version Version { get; init; } = new("1.6.0-alpha");
+        public override SemanticVersioning.Version Version { get; init; } = new("1.7.0-alpha");
         public override SemanticVersioning.Range SptVersion { get; init; } = new("^4.0.0");
         public override List<string>? Incompatibilities { get; init; }
         public override Dictionary<string, SemanticVersioning.Range>? ModDependencies { get; init; }
