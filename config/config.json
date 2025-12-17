@@ -13,10 +13,11 @@
   "Locations_StaticLoot_Multiplier": 1, //地图静态战利品（固定容器内的物品）倍率
   "Config_Enable": true, //服务器参数修改开关
   "Config_SeasonalEvent_Enable": true, //季节性事件修改开关
+  "Config_SkillProgressRate": 4, //全局技能成长速度(默认0.4)
   "RefreshRepeatableWhenAllSuccess_Enable": true, //完成一组可重复任务后刷新开关
   "Hideout_Enable": true, //藏身处修改开关
   "Health_Enable": true, //PMC血量修改开关
-  "Health_Body_Multiplier": 10, //PMC身体血量倍数
+  "Health_Body_Multiplier": 15, //PMC身体血量倍数
   "Health_Limbs_Multiplier": 5, //PMC四肢血量倍数
   "Repair_Enable": true //修复武器/护甲最大耐久值开关
 }

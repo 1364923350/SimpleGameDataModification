@@ -182,10 +182,10 @@ namespace SimpleGameDataModification
                         boss.BossName == "bossZryachiy" ||      //Zryachiy    灯塔 小鹿
                         boss.BossName == "bossTagillaAgro" ||   //Shadow of Tagilla 迷宫 免疫爆炸物伤害和绊雷
                         boss.BossName == "bossKillaAgro"        //Vengeful Killa    迷宫
-                                                                //boss.BossName == "pmcBot" ||            //Raider美军 储备站/实验室
-                                                                //boss.BossName == "exUsec" ||            //Rogue 灯塔 游荡者
-                                                                //boss.BossName == "gifter" ||            //圣诞老人
-                                                                //boss.BossName == "arenaFighterEvent" || //寻血猎犬
+                        //boss.BossName == "pmcBot" ||            //Raider美军 储备站/实验室
+                        //boss.BossName == "exUsec" ||            //Rogue 灯塔 游荡者
+                        //boss.BossName == "gifter" ||            //圣诞老人
+                        //boss.BossName == "arenaFighterEvent" || //寻血猎犬
                         )
                     {
                         boss.BossChance = 100;
@@ -1041,7 +1041,7 @@ namespace SimpleGameDataModification
             Globals.Configuration.Stamina.AimConsumptionByPose = new XYZ { X = 0.15, Y = 0.5, Z = 0.8 };    //不同姿势瞄准消耗 默认{ "x": 0.15, "y": 0.75, "z": 1 }卧姿/蹲姿/站姿
             //Globals.Configuration.Stamina.BaseOverweightLimits = new XYZ { X = 26, Y = 77, Z = 0 };         //基础超重限制
 
-            Globals.Configuration.SkillsSettings.SkillProgressRate = 2;            //全局技能成长速度 默认0.4
+            Globals.Configuration.SkillsSettings.SkillProgressRate = modConfig.Config_SkillProgressRate;    //全局技能成长速度 默认0.4
             Globals.Configuration.SkillsSettings.WeaponSkillProgressRate = 2;      //武器技能成长速度 默认1
             Globals.Configuration.SkillsSettings.CovertMovement.MovementAction = 2.5;  //隐蔽行动 静步时获得的技能点 默认0.025
             /* Capacity: 耐力
@@ -1143,14 +1143,14 @@ namespace SimpleGameDataModification
                 {
                     foreach (var finishCondition in quest.Value.Conditions.AvailableForFinish!)
                     {
-                        if (finishCondition.ConditionType == "HandoverItem" || finishCondition.ConditionType == "SellItemToTrader")            //上交战局中找到的物品
+                        if (finishCondition.ConditionType == "FindItem" || finishCondition.ConditionType == "HandoverItem" || finishCondition.ConditionType == "SellItemToTrader" || finishCondition.ConditionType == "LeaveItemAtLocation")            //找到/上交/出售/藏匿 物品
                         {
                             finishCondition.Value = finishCondition.Value switch        //需求数量
                             {
-                                > 100 => Math.Round((finishCondition.Value ?? 0) * 0.1),    //大于100则减为1/10，下同
-                                > 50 => Math.Round((finishCondition.Value ?? 0) * 0.2),
-                                > 30 => Math.Round((finishCondition.Value ?? 0) * 0.3),
-                                > 10 => Math.Round((finishCondition.Value ?? 0) * 0.5),
+                                >= 100 => Math.Round((finishCondition.Value ?? 0) * 0.1),    //大于100则减为1/10，下同
+                                >= 50 => Math.Round((finishCondition.Value ?? 0) * 0.2),
+                                >= 30 => Math.Round((finishCondition.Value ?? 0) * 0.3),
+                                >= 10 => Math.Round((finishCondition.Value ?? 0) * 0.5),
                                 _ => finishCondition.Value
                             };
 
@@ -1161,9 +1161,9 @@ namespace SimpleGameDataModification
                         {
                             finishCondition.Value = finishCondition.Value switch        //计数需求
                             {
-                                > 50 => Math.Round((finishCondition.Value ?? 0) * 0.2),   //大于50则减为1/5，下同
-                                > 30 => Math.Round((finishCondition.Value ?? 0) * 0.3),
-                                > 10 => Math.Round((finishCondition.Value ?? 0) * 0.5),
+                                >= 50 => Math.Round((finishCondition.Value ?? 0) * 0.2),   //大于50则减为1/5，下同
+                                >= 30 => Math.Round((finishCondition.Value ?? 0) * 0.3),
+                                >= 10 => Math.Round((finishCondition.Value ?? 0) * 0.5),
                                 _ => finishCondition.Value
                             };
                         }
@@ -1323,9 +1323,9 @@ namespace SimpleGameDataModification
             repairConfig.RepairKit.Weapon.Rare["WeaponSpread"].ValuesMinMax = new() { Min = 0.6, Max = 0.7 };   //武器稀有增益的效果最大最小值 1-ValuesMinMax得到实际增益效果值
             repairConfig.RepairKit.Weapon.Rare["WeaponSpread"].ActiveDurabilityPercentMinMax = new() { Min = 20, Max = 30 };    //武器稀有增益的耐久最大最小值 100-ValuesMinMax得到实际增益效果值
 
-            //Globals.Configuration.RepairSettings.MinimumLevelToApplyBuff = 1;    //维修套件出Buff的最低修理技能等级 默认10
+            //Globals.Configuration.RepairSettings.MinimumLevelToApplyBuff = 1;    //维修套件出Buff的最低修理技能等级 默认10 改了没用 源码写死了
             Globals.Configuration.SkillsSettings.LightVests.BuffSettings.CommonBuffMinChanceValue = 1;      //轻型护甲技能 普通增益Buff 基础概率值 默认0.15 x100=15%基础概率
-            Globals.Configuration.SkillsSettings.HeavyVests.BuffSettings.CommonBuffMinChanceValue = 1;      //轻型护甲技能 普通增益Buff 基础概率值 默认0.15
+            Globals.Configuration.SkillsSettings.HeavyVests.BuffSettings.CommonBuffMinChanceValue = 1;      //重型护甲技能 普通增益Buff 基础概率值 默认0.15
             Globals.Configuration.SkillsSettings.WeaponTreatment.BuffSettings.CommonBuffMinChanceValue = 1; //武器维护技能 普通增益Buff 基础概率值 默认0.074
             Globals.Configuration.ArmorMaterials.Values.ToList().ForEach(armorType =>
             { //不同护甲材质维修时掉最大耐久的范围
@@ -1341,20 +1341,20 @@ namespace SimpleGameDataModification
             #region Bot相关参数
             var pmcConfig = configServer.GetConfig<PmcConfig>();
             pmcConfig.WeaponHasEnhancementChancePercent = 50;       //PMC武器带增益的概率 默认5
-            pmcConfig.LooseWeaponInBackpackChancePercent = 50;      //PMC背包内有完整武器的概率 默认15
+            pmcConfig.LooseWeaponInBackpackChancePercent = 30;      //PMC背包内有完整武器的概率 默认15
             pmcConfig.IsUsec = 50;                                  //转换为USEC的概率 默认50
             pmcConfig.CustomPmcWaves.ToList().ForEach(x =>          //PMC波次刷新几率增加，时间减少
             {
                 pmcConfig.CustomPmcWaves[x.Key].ForEach(y =>
                 {
-                    y.BossChance += 5;
+                    y.BossChance += 10;
                     y.Time *= 0.8;
                 });
             });
 
             var botConfig = configServer.GetConfig<BotConfig>();
             botConfig.ShowTypeInNickname = true;                    //在昵称中显示Bot类型
-            botConfig.MaxBotCap = new()     //地图同时存在的Bot最大数量
+            /*botConfig.MaxBotCap = new()     //地图同时存在的Bot最大数量
             {
                 ["bigmap"] = 26,            //海关
                 ["default"] = 18,           //
@@ -1369,7 +1369,7 @@ namespace SimpleGameDataModification
                 ["shoreline"] = 25,         //海岸线
                 ["tarkovstreets"] = 24,     //街区
                 ["woods"] = 23              //森林
-            };
+            };*/
             #endregion
 
             #region 战局
@@ -1391,7 +1391,7 @@ namespace SimpleGameDataModification
 
 
         /*
-        Profile.aki.receivedGifts = []; //删除已领取的礼物记录，可再次输入gift codes
+        Profile.spt.receivedGifts = []; //删除已领取的礼物记录，可再次输入gift codes
         修改Scav血量
         */
 

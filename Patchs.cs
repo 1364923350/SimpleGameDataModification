@@ -157,7 +157,6 @@ namespace SimpleGameDataModification
             var newQuestList = _repeatableController.GetClientRepeatableQuests(sessionId);  //获取新任务
             profileChange.RepeatableQuests = newQuestList;
             _logger.LogWithColor($"{container.Name}任务已刷新", LogTextColor.Red);
-            //return;
         }
     }
     #endregion
@@ -249,13 +248,6 @@ namespace SimpleGameDataModification
             return typeof(RepairController).GetMethod(nameof(RepairController.TraderRepair));
         }
 
-        [PatchPrefix]
-        public static void PatchPrefix(MongoId sessionID, TraderRepairActionDataRequest request, PmcData pmcData)
-        {
-            return;
-        }
-
-
         [PatchPostfix]
         public static void Postfix(MongoId sessionID, TraderRepairActionDataRequest request, PmcData pmcData, ref object __result)
         {
@@ -304,12 +296,6 @@ namespace SimpleGameDataModification
         protected override MethodBase? GetTargetMethod()
         {
             return typeof(RepairController).GetMethod(nameof(RepairController.RepairWithKit));
-        }
-
-        [PatchPrefix]
-        public static void PatchPrefix(MongoId sessionId, RepairActionDataRequest body, PmcData pmcData)
-        {
-            return;
         }
 
         [PatchPostfix]

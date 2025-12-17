@@ -61,6 +61,11 @@ namespace SimpleGameDataModification
         public bool Config_SeasonalEvent_Enable { get; set; } = true;
 
         /// <summary>
+        /// 全局技能成长速度
+        /// </summary>
+        public double Config_SkillProgressRate { get; set; } = 2;
+
+        /// <summary>
         /// 可重复任务全部完成时刷新任务开关
         /// </summary>
         public bool RefreshRepeatableWhenAllSuccess_Enable { get; set; } = true;
